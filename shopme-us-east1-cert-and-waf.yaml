@@ -1,0 +1,65 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  us-east-1 resources for the Shopme custom domain: an ACM certificate
+  and a WAF WebACL. Both MUST be deployed to us-east-1 — CloudFront
+  will not accept a certificate or a CLOUDFRONT-scoped WebACL from any
+  other region, even if your other resources live elsewhere.
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: The custom domain to issue a certificate for (e.g. shop.dancegps.com)
+
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      # No DomainValidationOptions/HostedZoneId here since the domain's
+      # DNS (GoDaddy) isn't managed by Route 53 in this account — the
+      # validation CNAME has to be added manually. The stack will sit in
+      # CREATE_IN_PROGRESS until that record is added and propagates.
+
+  WebACL:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub '${AWS::StackName}-web-acl'
+      Description: WAF WebACL for the Shopme CloudFront distribution
+      Scope: CLOUDFRONT
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub '${AWS::StackName}-web-acl'
+      Rules:
+        - Name: AWS-AWSManagedRulesSQLiRuleSet
+          Priority: 0
+          OverrideAction:
+            # None = enforce the rule group's own actions (block matching
+            # requests). Use Count instead while first observing traffic,
+            # if you want to check for false positives before enforcing.
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesSQLiRuleSet
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: AWSManagedRulesSQLiRuleSet
+
+Outputs:
+  CertificateArn:
+    Description: >
+      ARN of the issued certificate. Copy this into the CertificateArn
+      parameter when deploying the main CloudFront stack.
+    Value: !Ref Certificate
+
+  WebACLArn:
+    Description: >
+      ARN of the WAF WebACL. Copy this into the WebACLArn parameter
+      when deploying the main CloudFront stack.
+    Value: !GetAtt WebACL.Arn
+

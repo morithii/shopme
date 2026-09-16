@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  ACM certificate for the Shopme custom domain. MUST be deployed to
+  us-east-1 — CloudFront will not accept certificates issued in any
+  other region, even if your other resources live elsewhere.
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: The custom domain to issue a certificate for (e.g. shop.dancegps.com)
+
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      # No DomainValidationOptions/HostedZoneId here since the domain's
+      # DNS (GoDaddy) isn't managed by Route 53 in this account — the
+      # validation CNAME has to be added manually. The stack will sit in
+      # CREATE_IN_PROGRESS until that record is added and propagates.
+
+Outputs:
+  CertificateArn:
+    Description: >
+      ARN of the issued certificate. Copy this into the CertificateArn
+      parameter when deploying the main CloudFront stack.
+    Value: !Ref Certificate

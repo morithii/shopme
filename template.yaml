@@ -1,0 +1,178 @@
+# AWSTemplateFormatVersion: '2010-09-09'
+# Description: >
+#   S3 bucket configured for static website hosting, used to deploy the
+#   Shopme front-end (index.html, styles.css, script.js).
+
+# Parameters:
+#   BucketName:
+#     Type: String
+#     Description: >
+#       Globally unique name for the S3 bucket (e.g. shopme-site-yourname-123).
+#       Must be lowercase, no underscores, and unique across all of AWS.
+
+# Resources:
+
+#   WebsiteBucket:
+#     Type: AWS::S3::Bucket
+#     Properties:
+#       BucketName: !Ref BucketName
+#       AccessControl: Private
+#       PublicAccessBlockConfiguration:
+#         BlockPublicAcls: false
+#         BlockPublicPolicy: false
+#         IgnorePublicAcls: false
+#         RestrictPublicBuckets: false
+#       WebsiteConfiguration:
+#         IndexDocument: index.html
+#         ErrorDocument: index.html
+#       OwnershipControls:
+#         Rules:
+#           - ObjectOwnership: BucketOwnerPreferred
+
+#   WebsiteBucketPolicy:
+#     Type: AWS::S3::BucketPolicy
+#     Properties:
+#       Bucket: !Ref WebsiteBucket
+#       PolicyDocument:
+#         Version: '2012-10-17'
+#         Statement:
+#           - Sid: PublicReadGetObject
+#             Effect: Allow
+#             Principal: '*'
+#             Action: 's3:GetObject'
+#             Resource: !Sub 'arn:aws:s3:::${WebsiteBucket}/*'
+
+# Outputs:
+#   BucketName:
+#     Description: Name of the S3 bucket
+#     Value: !Ref WebsiteBucket
+
+#   WebsiteURL:
+#     Description: URL of the static website
+#     Value: !GetAtt WebsiteBucket.WebsiteURL
+
+#   BucketARN:
+#     Description: ARN of the S3 bucket
+#     Value: !GetAtt WebsiteBucket.Arn
+
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  S3 bucket (static website hosting configured, but not publicly
+  reachable) fronted by a CloudFront distribution using Origin Access
+  Control (OAC). All public access to the S3 bucket is blocked; content
+  is served exclusively through CloudFront over HTTPS.
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: >
+      Globally unique name for the S3 bucket (e.g. shopme-site-yourname-123).
+      Must be lowercase, no underscores, and unique across all of AWS.
+
+Resources:
+
+  WebsiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  # Grants CloudFront (and only this specific distribution, via the
+  # SourceArn condition) read access to bucket objects. No other
+  # principal — public or otherwise — is granted access.
+  WebsiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebsiteBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontServicePrincipalReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: 's3:GetObject'
+            Resource: !Sub '${WebsiteBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}'
+
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${BucketName}-oac'
+        Description: OAC for the Shopme S3 origin
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub 'CDN distribution for ${BucketName}'
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: S3Origin
+            # REST API endpoint (bucket.s3.<region>.amazonaws.com), not the
+            # website endpoint — OAC/SigV4 only works against this one.
+            DomainName: !GetAtt WebsiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          # Managed-CachingOptimized
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        CustomErrorResponses:
+          # The S3 REST endpoint returns 403 for a missing key rather than
+          # a friendly 404 (and does not apply the bucket's ErrorDocument
+          # setting at all, since that's a website-endpoint-only feature).
+          # These rules restore "unknown paths serve index.html" behavior
+          # at the CloudFront layer instead.
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+
+Outputs:
+  BucketName:
+    Description: Name of the S3 bucket (not publicly reachable)
+    Value: !Ref WebsiteBucket
+
+  BucketARN:
+    Description: ARN of the S3 bucket
+    Value: !GetAtt WebsiteBucket.Arn
+
+  CloudFrontDistributionId:
+    Description: CloudFront distribution ID
+    Value: !Ref CloudFrontDistribution
+
+  CloudFrontDomainName:
+    Description: CloudFront domain name
+    Value: !GetAtt CloudFrontDistribution.DomainName
+
+  CloudFrontURL:
+    Description: Public HTTPS URL for the website, served via CloudFront
+    Value: !Sub 'https://${CloudFrontDistribution.DomainName}'

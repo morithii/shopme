@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shopme</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="logo" href="#" onclick="resetView();return false;">shop<span>me</span></a>
+  <div class="deliver">
+    <span>Deliver to</span>
+    <b>United Kingdom</b>
+  </div>
+  <form class="search-bar" onsubmit="return false;">
+    <select class="search-select">
+      <option>All</option>
+      <option>Electronics</option>
+      <option>Home</option>
+      <option>Books</option>
+      <option>Fashion</option>
+      <option>Grocery</option>
+    </select>
+    <input id="searchInput" class="search-input" type="text" placeholder="Search Shopme" oninput="renderProducts()">
+    <button class="search-btn" type="submit" aria-label="Search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </button>
+  </form>
+  <div class="account">
+    <span>Hello, sign in</span>
+    <b>Account & Lists</b>
+  </div>
+  <div class="orders">
+    <span>Returns</span>
+    <b>& Orders</b>
+  </div>
+  <button class="cart" onclick="openCart()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 3h2l2.4 12.4a2 2 0 002 1.6h8.2a2 2 0 002-1.6L20 7H6"/><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/></svg>
+    <span class="cart-count" id="cartCount">0</span>
+    <span>Cart</span>
+  </button>
+</header>
+
+<nav class="sub">
+  <a class="all">☰ All</a>
+  <a href="#" onclick="filterCategory('Electronics');return false;">Electronics</a>
+  <a href="#" onclick="filterCategory('Home');return false;">Home & Kitchen</a>
+  <a href="#" onclick="filterCategory('Fashion');return false;">Fashion</a>
+  <a href="#" onclick="filterCategory('Books');return false;">Books</a>
+  <a href="#" onclick="filterCategory('Grocery');return false;">Grocery</a>
+  <a href="#" onclick="filterCategory('Sports');return false;">Sports & Outdoors</a>
+  <a href="#" onclick="filterCategory('Toys');return false;">Toys & Games</a>
+  <a href="#">Today's Deals</a>
+</nav>
+
+<section class="hero">
+  <div class="hero-banner">
+    <h1>Great deals, delivered fast.</h1>
+    <p>Millions of products across every category — find it, search it, buy it on Shopme.</p>
+  </div>
+  <div class="hero-cards">
+    <div class="promo-card">
+      <h3>Refresh your space</h3>
+      <div class="promo-grid">
+        <img src="https://placehold.co/200x140/e8e2d8/555?text=Kitchen" alt="Kitchen deals">
+        <img src="https://placehold.co/200x140/e8e2d8/555?text=Decor" alt="Home decor deals">
+      </div>
+      <a class="see-more" href="#" onclick="filterCategory('Home');return false;">See more</a>
+    </div>
+    <div class="promo-card">
+      <h3>Level up your tech</h3>
+      <div class="promo-grid">
+        <img src="https://placehold.co/200x140/d8e2e8/555?text=Audio" alt="Audio deals">
+        <img src="https://placehold.co/200x140/d8e2e8/555?text=Laptops" alt="Laptop deals">
+      </div>
+      <a class="see-more" href="#" onclick="filterCategory('Electronics');return false;">See more</a>
+    </div>
+    <div class="promo-card">
+      <h3>Get moving</h3>
+      <div class="promo-grid">
+        <img src="https://placehold.co/200x140/e2e8da/555?text=Fitness" alt="Fitness deals">
+        <img src="https://placehold.co/200x140/e2e8da/555?text=Outdoor" alt="Outdoor deals">
+      </div>
+      <a class="see-more" href="#" onclick="filterCategory('Sports');return false;">See more</a>
+    </div>
+    <div class="promo-card">
+      <h3>Next great read</h3>
+      <div class="promo-grid">
+        <img src="https://placehold.co/200x140/e8dede/555?text=Fiction" alt="Fiction books">
+        <img src="https://placehold.co/200x140/e8dede/555?text=Kids" alt="Kids books">
+      </div>
+      <a class="see-more" href="#" onclick="filterCategory('Books');return false;">See more</a>
+    </div>
+  </div>
+</section>
+
+<main>
+  <div class="toolbar">
+    <h2 id="resultsTitle">All Products</h2>
+    <span class="result-count" id="resultCount"></span>
+    <div class="sort">
+      Sort by:
+      <select id="sortSelect" onchange="renderProducts()">
+        <option value="featured">Featured</option>
+        <option value="price-asc">Price: Low to High</option>
+        <option value="price-desc">Price: High to Low</option>
+        <option value="rating">Avg. Customer Review</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="category-chips" id="chips"></div>
+
+  <div class="grid" id="productGrid"></div>
+</main>
+
+<footer>
+  <div class="back-to-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">Back to top</div>
+  <div class="footer-cols">
+    <div>
+      <h4>Get to Know Us</h4>
+      <a href="#">About Shopme</a>
+      <a href="#">Careers</a>
+      <a href="#">Press Releases</a>
+    </div>
+    <div>
+      <h4>Connect with Us</h4>
+      <a href="#">Facebook</a>
+      <a href="#">Twitter</a>
+      <a href="#">Instagram</a>
+    </div>
+    <div>
+      <h4>Make Money with Us</h4>
+      <a href="#">Sell on Shopme</a>
+      <a href="#">Become an Affiliate</a>
+      <a href="#">Advertise Your Products</a>
+    </div>
+    <div>
+      <h4>Let Us Help You</h4>
+      <a href="#">Your Account</a>
+      <a href="#">Returns & Replacements</a>
+      <a href="#">Help</a>
+    </div>
+  </div>
+  <div class="footer-bottom">This is a demo storefront created for illustrative purposes. Not affiliated with Amazon.com.</div>
+</footer>
+
+<div class="overlay" id="overlay" onclick="closeCart()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-header">
+    <h2>Cart</h2>
+    <button onclick="closeCart()">&times;</button>
+  </div>
+  <div class="drawer-items" id="drawerItems"></div>
+  <div class="drawer-footer" id="drawerFooter"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
