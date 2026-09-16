@@ -1,9 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
-  S3 bucket (static website hosting configured, but not publicly
-  reachable) fronted by a CloudFront distribution using Origin Access
-  Control (OAC). All public access to the S3 bucket is blocked; content
-  is served exclusively through CloudFront over HTTPS.
+  Shopme website and product images in separate private S3 buckets,
+  served over HTTPS by CloudFront with dedicated Origin Access Controls.
+  Requests matching /images/* route to the product images bucket.
 
 Parameters:
   BucketName:
@@ -83,6 +82,51 @@ Resources:
               StringEquals:
                 'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}'
 
+  ProductImagesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  ProductImagesBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ProductImagesBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontReadProductImages
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${ProductImagesBucket.Arn}/images/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}'
+
+  ProductImagesOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${BucketName}-images-oac'
+        Description: OAC for the Shopme private product images origin
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
   OriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
@@ -124,6 +168,21 @@ Resources:
             OriginAccessControlId: !GetAtt OriginAccessControl.Id
             S3OriginConfig:
               OriginAccessIdentity: ''
+          - Id: ProductImagesOrigin
+            DomainName: !GetAtt ProductImagesBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt ProductImagesOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        # CloudFront forwards the full path: /images/item.svg maps to
+        # the S3 object key images/item.svg. Do not set OriginPath.
+        CacheBehaviors:
+          - PathPattern: /images/*
+            TargetOriginId: ProductImagesOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
         DefaultCacheBehavior:
           TargetOriginId: S3Origin
           ViewerProtocolPolicy: redirect-to-https
@@ -189,6 +248,18 @@ Resources:
         }
 
 Outputs:
+  ProductImagesBucketName:
+    Description: Private bucket for product images; upload using the images/ prefix
+    Value: !Ref ProductImagesBucket
+
+  ProductImagesBucketARN:
+    Description: ARN of the private product images bucket
+    Value: !GetAtt ProductImagesBucket.Arn
+
+  ProductImagesCloudFrontURL:
+    Description: CloudFront base URL for product images
+    Value: !Sub 'https://${CloudFrontDistribution.DomainName}/images/'
+
   BucketName:
     Description: Name of the S3 bucket (not publicly reachable)
     Value: !Ref WebsiteBucket
