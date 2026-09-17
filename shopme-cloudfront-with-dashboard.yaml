@@ -5,6 +5,14 @@ Description: >
   Requests matching /images/* route to the product images bucket.
 
 Parameters:
+  WebsiteReplicaBucketArn:
+    Type: String
+    Description: Website destination bucket ARN from the secondary region stack
+
+  ImagesReplicaBucketArn:
+    Type: String
+    Description: Images destination bucket ARN from the secondary region stack
+
   BucketName:
     Type: String
     Description: >
@@ -40,9 +48,76 @@ Conditions:
 
 Resources:
 
+  S3ReplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Allows S3 to replicate Shopme website and images to the DR region
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sts:AssumeRole
+
+  # Separate policy avoids a circular dependency: source buckets reference
+  # the role, while this policy references the generated images bucket ARN.
+  S3ReplicationPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: ShopmeCrossRegionReplication
+      Roles:
+        - !Ref S3ReplicationRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ReadSourceReplicationConfiguration
+            Effect: Allow
+            Action:
+              - s3:GetReplicationConfiguration
+              - s3:ListBucket
+            Resource:
+              - !GetAtt WebsiteBucket.Arn
+              - !GetAtt ProductImagesBucket.Arn
+          - Sid: ReadSourceObjectVersions
+            Effect: Allow
+            Action:
+              - s3:GetObjectVersionForReplication
+              - s3:GetObjectVersionAcl
+              - s3:GetObjectVersionTagging
+            Resource:
+              - !Sub '${WebsiteBucket.Arn}/*'
+              - !Sub '${ProductImagesBucket.Arn}/*'
+          - Sid: WriteDestinationReplicas
+            Effect: Allow
+            Action:
+              - s3:ReplicateObject
+              - s3:ReplicateDelete
+              - s3:ReplicateTags
+            Resource:
+              - !Sub '${WebsiteReplicaBucketArn}/*'
+              - !Sub '${ImagesReplicaBucketArn}/*'
+
+
+
   WebsiteBucket:
     Type: AWS::S3::Bucket
     Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: !GetAtt S3ReplicationRole.Arn
+        Rules:
+          - Id: ReplicateAllObjects
+            Status: Enabled
+            Priority: 1
+            Filter:
+              Prefix: ''
+            DeleteMarkerReplication:
+              Status: Enabled
+            Destination:
+              Bucket: !Ref WebsiteReplicaBucketArn
+              # Omit StorageClass to preserve the source class at replication.
       BucketName: !Ref BucketName
       AccelerateConfiguration:
         AccelerationStatus: Enabled
@@ -89,6 +164,21 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: !GetAtt S3ReplicationRole.Arn
+        Rules:
+          - Id: ReplicateAllObjects
+            Status: Enabled
+            Priority: 1
+            Filter:
+              Prefix: ''
+            DeleteMarkerReplication:
+              Status: Enabled
+            Destination:
+              Bucket: !Ref ImagesReplicaBucketArn
+              # Omit StorageClass to preserve the source class at replication.
       LifecycleConfiguration:
         Rules:
           - Id: ArchiveProductImages
@@ -261,6 +351,9 @@ Resources:
         }
 
 Outputs:
+  ReplicationRoleArn:
+    Value: !GetAtt S3ReplicationRole.Arn
+
   ProductImagesBucketName:
     Description: Private bucket for product images; upload using the images/ prefix
     Value: !Ref ProductImagesBucket
