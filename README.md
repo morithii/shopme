@@ -6,7 +6,7 @@ A static online shop served worldwide through CloudFront from private S3 buckets
 
 ![Architecture diagram](docs/architecture.png)
 
-*Diagram generated as code with the Python [diagrams](https://diagrams.mingrammer.com/) library.*
+*Solid arrows are direct requests, dashed arrows happen in the background, and dotted arrows are lookups.*
 
 | Concern | Implementation |
 | --- | --- |
